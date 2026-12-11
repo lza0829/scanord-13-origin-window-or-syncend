@@ -20,6 +20,7 @@ const NAV = [
   ["/porch", "消隐肩宽"],
   ["/window", "有效窗格"],
   ["/coords", "坐标校尺"],
+  ["/origin", "坐标原点"],
   ["/synth", "综合净室"],
   ["/dual", "双册对读"],
   ["/neighbor", "邻签禁串"],
@@ -62,6 +63,26 @@ function Panel({ title, data, err, busy, onRefresh, extra }) {
           </thead>
           <tbody>
             {(data.table.rows || []).map((row, i) => (
+              <tr key={i}>
+                {row.map((cell, j) => (
+                  <td key={j}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {data?.origin_table?.headers && (
+        <table className="origin-table">
+          <thead>
+            <tr>
+              {data.origin_table.headers.map((h) => (
+                <th key={h}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(data.origin_table.rows || []).map((row, i) => (
               <tr key={i}>
                 {row.map((cell, j) => (
                   <td key={j}>{cell}</td>
@@ -117,6 +138,109 @@ function Page({ title, path, method = "GET", runLabel }) {
   );
 }
 
+// 坐标原点控制台：在「坐标原点」页切换 window（贴窗起算）/ sync（贴同步尾起算），
+// 选择持久化到 data/runs/origin.state，冷启后校尺/窗格/总页仍认同一原点。
+function OriginConsole({ onChanged }) {
+  const [view, setView] = useState(null);
+  const [err, setErr] = useState("");
+  const [pending, setPending] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      setErr("");
+      setView(await api("/api/origin"));
+    } catch (e) {
+      setErr(String(e.message || e));
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function choose(origin) {
+    setPending(origin);
+    setErr("");
+    try {
+      const next = await api("/api/origin", {
+        method: "POST",
+        body: JSON.stringify({ origin }),
+      });
+      setView(next);
+      await onChanged?.();
+    } catch (e) {
+      setErr(String(e.message || e));
+    } finally {
+      setPending("");
+    }
+  }
+
+  const current = view?.adopt_origin;
+  return (
+    <section className="panel origin-console">
+      <div className="panel-tools">
+        <span className="origin-title">坐标原点口径（写盘持久化 · 冷启不变）</span>
+        <div className="origin-switch" role="group" aria-label="坐标原点口径">
+          <button
+            type="button"
+            className={current === "window" ? "on" : ""}
+            aria-pressed={current === "window"}
+            disabled={pending !== ""}
+            onClick={() => choose("window")}
+          >
+            贴窗起算
+          </button>
+          <button
+            type="button"
+            className={current === "sync" ? "on" : ""}
+            aria-pressed={current === "sync"}
+            disabled={pending !== ""}
+            onClick={() => choose("sync")}
+          >
+            贴同步尾起算
+          </button>
+        </div>
+      </div>
+      {err && <p className="err">{err}</p>}
+      {view?.ok === true && <span className="chip ok">两听互斥</span>}
+      {view?.ok === false && <span className="chip bad">口径核对未过</span>}
+      <h2>{view?.title || "坐标原点"}</h2>
+      <p className="summary">{view?.summary || (pending ? "切换中…" : "读取中…")}</p>
+      {!!view?.lines?.length && (
+        <ol className="facts">
+          {view.lines.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ol>
+      )}
+      {view?.table?.headers && (
+        <table>
+          <thead>
+            <tr>
+              {view.table.headers.map((h) => (
+                <th key={h}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(view.table.rows || []).map((row, i) => (
+              <tr key={i}>
+                {row.map((cell, j) => (
+                  <td key={j}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="origin-hint">
+        贴窗起算：有效窗第一拍为 (0,0)，后肩样点非零；贴同步尾起算：尾沿为 (0,0)，窗起点后移。
+        两种口径在同一宽后肩样本上互斥，翻面后样点表整表对调。
+      </p>
+    </section>
+  );
+}
+
 function Shell({ children }) {
   return (
     <div className="frame">
@@ -155,6 +279,20 @@ function Shell({ children }) {
   );
 }
 
+function CoordsPage() {
+  const [tick, setTick] = useState(0);
+  return (
+    <>
+      <Page key={`coords-${tick}`} title="坐标校尺" path="/api/coords" />
+      <OriginConsole onChanged={() => setTick((n) => n + 1)} />
+    </>
+  );
+}
+
+function OriginPage() {
+  return <OriginConsole />;
+}
+
 export default function App() {
   return (
     <Shell>
@@ -165,7 +303,8 @@ export default function App() {
         <Route path="/sync" element={<Page title="同步脉宽" path="/api/sync" />} />
         <Route path="/porch" element={<Page title="消隐肩宽" path="/api/porch" method="POST" runLabel="跑肩宽" />} />
         <Route path="/window" element={<Page title="有效窗格" path="/api/window" />} />
-        <Route path="/coords" element={<Page title="坐标校尺" path="/api/coords" />} />
+        <Route path="/coords" element={<CoordsPage />} />
+        <Route path="/origin" element={<OriginPage />} />
         <Route path="/synth" element={<Page title="综合净室" path="/api/synth" method="POST" runLabel="跑综合" />} />
         <Route path="/dual" element={<Page title="双册对读" path="/api/dual" />} />
         <Route path="/neighbor" element={<Page title="邻签禁串" path="/api/neighbor" method="POST" runLabel="跑邻签" />} />

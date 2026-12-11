@@ -21,6 +21,7 @@ module tb_mid_rst;
         .mid_arm   (mid_arm),
         .mid_line  (5'd5),
         .porch_load(1'b0),
+        .origin_sync_end(1'b0),
         .h_back_i  (4'd0),
         .h_front_i (4'd0),
         .v_back_i  (4'd0),

@@ -20,6 +20,7 @@ module tb_scan_core;
         .mid_arm   (1'b0),
         .mid_line  (5'd0),
         .porch_load(1'b0),
+        .origin_sync_end(1'b0),
         .h_back_i  (4'd0),
         .h_front_i (4'd0),
         .v_back_i  (4'd0),

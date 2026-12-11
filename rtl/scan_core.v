@@ -9,6 +9,7 @@ module scan_core (
     input  wire                 mid_arm,
     input  wire [`Y_W:0]        mid_line,
     input  wire                 porch_load,
+    input  wire                 origin_sync_end,
     input  wire [3:0]           h_back_i,
     input  wire [3:0]           h_front_i,
     input  wire [3:0]           v_back_i,
@@ -96,10 +97,12 @@ module scan_core (
     );
 
     origin_pick u_op (
+        .h_count    (h_count),
+        .v_count    (v_count),
         .pix_x_raw  (pix_x_raw),
         .pix_y_raw  (pix_y_raw),
         .in_active  (de_spill),
-        .mode_window(1'b1),
+        .mode_window(~origin_sync_end),
         .pix_x      (pix_x),
         .pix_y      (pix_y)
     );

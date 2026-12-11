@@ -7,7 +7,14 @@ import subprocess
 from pathlib import Path
 from typing import List
 
-from harness import batch_profiles, dual_slot, synth_parse, timing_table, wave_parse
+from harness import (
+    batch_profiles,
+    dual_slot,
+    origin_policy,
+    synth_parse,
+    timing_table,
+    wave_parse,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data" / "runs"
@@ -121,30 +128,76 @@ def run_porch() -> dict:
 def window_view() -> dict:
     rows = timing_table.truth_rows_hline()
     xy = wave_parse.xy_banner()
+    conv = origin_policy.current_convention()
+    ledger = origin_policy.sample_ledger(origin_policy.WIDE, conv)
+    other = origin_policy.SYNC if conv == origin_policy.WINDOW else origin_policy.WINDOW
     return {
         "title": "有效窗格",
-        "summary": "有效窗由行肩与场肩夹出",
+        "summary": f"有效窗由行肩与场肩夹出；坐标原点贴{'窗' if conv == origin_policy.WINDOW else '同步尾'}起算",
         "lines": [
             f"坐标激励：{xy}",
-            "窗外坐标必须归零，窗内横纵从零起算。",
+            f"当前原点口径：{origin_policy.CONV_LABELS[conv]}",
+            "窗外坐标必须归零，窗内横纵从零起算；驱零区之外横纵一齐归零，不做半套。"
+            if conv == origin_policy.WINDOW
+            else "同步尾沿为零点，有效窗起点随之后移；驱零区之外横纵一齐归零，不做半套。",
+            f"宽后肩样本样点：后肩 {ledger['backporch_text']} · 窗起 {ledger['window_start_text']}。",
+            f"切到{origin_policy.CONV_LABELS[other]}后两处读数整表对调。",
         ],
         "table": {"headers": ["行向项", "拍数"], "rows": rows},
-        "ok": xy == "XY_PASS",
+        "origin_table": {
+            "headers": ["锚点", "贴窗起算", "贴同步尾起算", "当前口径读数"],
+            "rows": [
+                [
+                    "同步尾沿的后肩样点",
+                    origin_policy.sample_ledger(origin_policy.WIDE, origin_policy.WINDOW)["backporch_text"],
+                    origin_policy.sample_ledger(origin_policy.WIDE, origin_policy.SYNC)["backporch_text"],
+                    ledger["backporch_text"],
+                ],
+                [
+                    "有效窗第一拍",
+                    origin_policy.sample_ledger(origin_policy.WIDE, origin_policy.WINDOW)["window_start_text"],
+                    origin_policy.sample_ledger(origin_policy.WIDE, origin_policy.SYNC)["window_start_text"],
+                    ledger["window_start_text"],
+                ],
+            ],
+        },
+        "ok": xy == "XY_PASS" and origin_policy.gate_ok(conv),
+        "adopt_origin": conv,
+        "adopt_origin_label": origin_policy.CONV_LABELS[conv],
+        "origin_ledger": origin_policy.origin_view(conv)["origin_ledger"],
     }
 
 
 def coords_view() -> dict:
     rows = wave_parse.scenario_rows()
     ok = all(r[2] == "过" for r in rows)
+    conv = origin_policy.current_convention()
+    origin_rows = origin_policy.sample_rows(conv)
+    gate_ok = origin_policy.gate_ok(conv)
+    rows = rows + [
+        ["05", "原点样点互斥", "过" if origin_policy.mutual_exclusion()["ok"] else "未过"],
+        ["06", "宽/更宽样点表对调", "过" if origin_policy.cross_sample_checks()["whole_table_swap"] else "未过"],
+    ]
     return {
         "title": "坐标校尺",
-        "summary": "多套激励对拍" if ok else "仍有激励未过",
+        "summary": "多套激励对拍；样点表按选定原点如实呈现" if ok else "仍有激励未过",
         "lines": [
             "校尺覆盖主激励、坐标、中途清场、肩宽装载。",
             f"最近坐标标记：{wave_parse.xy_banner()}",
+            f"当前原点口径：{origin_policy.CONV_LABELS[conv]}；样点表按此原点出账。",
         ],
-        "table": {"headers": ["序号", "用例", "状态"], "rows": rows},
-        "ok": ok,
+        "table": {
+            "headers": ["序号", "用例", "状态"],
+            "rows": rows,
+        },
+        "origin_table": {
+            "headers": ["夹具", "类别", "后肩样点", "有效窗起点", "驱零口径"],
+            "rows": origin_rows,
+        },
+        "ok": ok and gate_ok,
+        "adopt_origin": conv,
+        "adopt_origin_label": origin_policy.CONV_LABELS[conv],
+        "origin_ledger": origin_policy.origin_view(conv)["origin_ledger"],
     }
 
 
@@ -184,6 +237,11 @@ def run_synth() -> dict:
     }
 
 
+def origin_gate_status() -> dict:
+    """通关判定所需的原点片段：当前原点 + 校尺样点表 + 窗格叙述 + 总页门禁行。"""
+    return origin_policy.origin_gate_status()
+
+
 def guide_view() -> dict:
     return {
         "title": "使用须知",
@@ -191,7 +249,8 @@ def guide_view() -> dict:
         "lines": [
             "本仓是扫描线时序发生器，不是同步队列，也不是温度格网。",
             "页面只展示摘要、条目和表格，不展示原始结构包。",
-            "合取要求：波形、中途、肩宽、坐标、综合、双册、邻签禁串、并跑同时过。",
+            "合取要求：波形、中途、肩宽、坐标、综合、双册、邻签禁串、并跑、坐标原点同时过。",
+            "坐标原点两听：贴窗起算与贴同步尾起算互斥；翻面后宽/更宽样点表整表对调，冷启仍认同一原点。",
             "不要做成游戏渲染器或 Canvas 画布。",
         ],
         "table": {
@@ -209,19 +268,35 @@ def guide_view() -> dict:
 def run_neighbor() -> dict:
     ok, log = _run("run_neighbor.sh")
     hooks_ok, hooks_log = _run("run_hooks.sh")
-    lines = [ln for ln in (log + "\n" + hooks_log).splitlines() if ln.strip()][-16:]
+    conv = origin_policy.current_convention()
+    nb = origin_policy.neighbor_checks()
+    rec_a = nb["record_a"]
+    rec_b = nb["record_b"]
+    lines = [ln for ln in (log + "\n" + hooks_log).splitlines() if ln.strip()][-12:]
+    lines = lines + [
+        f"左侧原点样点记录：{rec_a or '（缺失）'}",
+        f"右侧原点样点记录：{rec_b or '（缺失）'}",
+        "两侧记录各自成串，绝不允许写成同一串。",
+    ]
     return {
         "title": "邻签禁串",
-        "summary": "双线程邻签与双核激励均过" if (ok and hooks_ok) else "邻签或双核激励未过",
-        "lines": lines or ["（无输出）"],
+        "summary": "双线程邻签与双核激励均过，左右原点样点各自成串"
+        if (ok and hooks_ok and nb["ok"])
+        else "邻签或双核激励未过，或左右原点样点被串写",
+        "lines": lines,
         "table": {
             "headers": ["项", "结果"],
             "rows": [
                 ["双线程邻签", "通过" if ok else "失败"],
                 ["双核激励", "通过" if hooks_ok else "失败"],
+                ["左侧原点样点", rec_a or "缺失"],
+                ["右侧原点样点", rec_b or "缺失"],
+                ["左右不同串", "是" if nb["ok"] else "否"],
             ],
         },
-        "ok": ok and hooks_ok,
+        "ok": ok and hooks_ok and nb["ok"],
+        "adopt_origin": conv,
+        "adopt_origin_label": origin_policy.CONV_LABELS[conv],
     }
 
 
@@ -234,6 +309,8 @@ def run_suite() -> dict:
     neighbor = run_neighbor()
     batch = batch_profiles.batch_view()
     coords = coords_view()
+    conv = origin_policy.current_convention()
+    origin_ok = origin_policy.gate_ok(conv)
     parts: List[str] = [
         f"行距/坐标：{'过' if sim['ok'] else '否'}",
         f"中途清场：{'过' if mid['ok'] else '否'}",
@@ -243,6 +320,7 @@ def run_suite() -> dict:
         f"邻签禁串：{'过' if neighbor['ok'] else '否'}",
         f"并跑时序：{'过' if batch['ok'] else '否'}",
         f"坐标校尺：{'过' if coords['ok'] else '否'}",
+        origin_policy.suite_part(conv),
     ]
     ok = all(
         [
@@ -254,9 +332,16 @@ def run_suite() -> dict:
             neighbor["ok"],
             batch["ok"],
             coords["ok"],
+            origin_ok,
         ]
     )
-    report = "通关总页\n" + "\n".join(parts) + ("\n总评：通过" if ok else "\n总评：未通过")
+    report = (
+        "通关总页\n"
+        + "\n".join(parts)
+        + "\n"
+        + "\n".join(origin_policy.suite_report_block(conv))
+        + ("\n总评：通过" if ok else "\n总评：未通过")
+    )
     (RUNS / "conj.txt").write_text("CONJ_PASS\n" if ok else "CONJ_FAIL\n", encoding="utf-8")
     return {
         "title": "通关总页",

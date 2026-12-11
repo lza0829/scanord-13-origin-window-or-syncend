@@ -220,3 +220,32 @@ button:disabled {
     border-top: 1px solid var(--line);
   }
 }
+
+.origin-console {
+  margin-top: 1rem;
+}
+
+.origin-title {
+  align-self: center;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.origin-switch {
+  display: inline-flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.origin-switch button.on {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+
+.origin-hint {
+  margin: 0.7rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: #6a7380;
+}

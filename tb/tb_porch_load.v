@@ -21,6 +21,7 @@ module tb_porch_load;
         .mid_arm   (1'b0),
         .mid_line  (5'd0),
         .porch_load(porch_load),
+        .origin_sync_end(1'b0),
         .h_back_i  (4'd5),
         .h_front_i (4'd4),
         .v_back_i  (4'd3),

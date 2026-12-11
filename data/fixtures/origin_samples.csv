@@ -1,0 +1,13 @@
+# 坐标原点两听样点清单（原点口径的单一事实来源）。
+# kind:
+#   wide    宽后肩样本：与更宽样本在翻面后必须整表对调
+#   wider   更宽后肩样本：后肩越宽，读数越大，原点口径前后贯通
+#   narrow  更窄后肩样本：收窄后肩仍走同一口径，不许另说一套
+#   neighbor 邻签旁路：左右两侧原点样点记录不得被写成同一串，也不许串改
+# 行尾不得加额外字段；harness/origin_policy.py 读本表。
+scenario,kind
+wide_porch,wide
+origin_wider_porch,wider
+origin_narrow_porch,narrow
+slot_a_baseline,neighbor
+slot_b_neighbor,neighbor
